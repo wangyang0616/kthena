@@ -270,6 +270,19 @@ func extractQueueName(ms *workloadv1alpha1.ModelServing) string {
 	return ms.Annotations[schedulingv1beta1.QueueNameAnnotationKey]
 }
 
+// podGroupLabels returns the labels propagated from a ModelServing to its
+// PodGroup. The controller-managed labels are set last so they always retain
+// the values required for PodGroup ownership and serving group lookups.
+func podGroupLabels(ms *workloadv1alpha1.ModelServing, podGroupName string) map[string]string {
+	labels := make(map[string]string, len(ms.Labels))
+	for key, value := range ms.Labels {
+		labels[key] = value
+	}
+	labels[workloadv1alpha1.ModelServingNameLabelKey] = ms.Name
+	labels[workloadv1alpha1.GroupNameLabelKey] = podGroupName
+	return labels
+}
+
 // createPodGroup creates a PodGroup for group-level gang scheduling
 func (m *Manager) createPodGroup(ctx context.Context, ms *workloadv1alpha1.ModelServing, podGroupName string) error {
 	// Calculate total pods and resources for this ServingGroup
@@ -282,10 +295,7 @@ func (m *Manager) createPodGroup(ctx context.Context, ms *workloadv1alpha1.Model
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      podGroupName,
 			Namespace: ms.Namespace,
-			Labels: map[string]string{
-				workloadv1alpha1.ModelServingNameLabelKey: ms.Name,
-				workloadv1alpha1.GroupNameLabelKey:        podGroupName,
-			},
+			Labels:    podGroupLabels(ms, podGroupName),
 			Annotations: map[string]string{
 				schedulingv1beta1.KubeGroupNameAnnotationKey: podGroupName,
 			},

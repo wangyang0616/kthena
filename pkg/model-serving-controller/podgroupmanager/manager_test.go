@@ -1345,6 +1345,35 @@ func TestCreatePodGroupQueueBehavior(t *testing.T) {
 	})
 }
 
+func TestCreatePodGroupPropagatesModelServingLabels(t *testing.T) {
+	fakeVolcano := volcanofake.NewSimpleClientset()
+	fakeApiext := apiextfake.NewSimpleClientset(testhelper.CreatePodGroupCRD())
+	mgr := NewManager(nil, fakeVolcano, fakeApiext, nil)
+	mgr.hasPodGroupCRD.Store(true)
+	mgr.hasSubGroupPolicy.Store(false)
+
+	ms := newMinimalMS("")
+	ms.Labels = map[string]string{
+		"app.kubernetes.io/name":                  "llama",
+		"repack.volcano.sh/enabled":               "true",
+		workloadv1alpha1.ModelServingNameLabelKey: "incorrect-name",
+		workloadv1alpha1.GroupNameLabelKey:        "incorrect-group",
+	}
+
+	err := mgr.createPodGroup(context.Background(), ms, "test-pg")
+	assert.NoError(t, err)
+
+	pg, err := fakeVolcano.SchedulingV1beta1().PodGroups("default").Get(
+		context.Background(), "test-pg", metav1.GetOptions{})
+	assert.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"app.kubernetes.io/name":                  "llama",
+		"repack.volcano.sh/enabled":               "true",
+		workloadv1alpha1.ModelServingNameLabelKey: ms.Name,
+		workloadv1alpha1.GroupNameLabelKey:        "test-pg",
+	}, pg.Labels)
+}
+
 // TestUpdatePodGroupQueueBehavior verifies that updatePodGroupIfNeeded syncs
 // Spec.Queue from the ModelServing queue-name annotation.
 func TestUpdatePodGroupQueueBehavior(t *testing.T) {
